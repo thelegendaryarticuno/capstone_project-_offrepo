@@ -27,7 +27,8 @@ def test_login_page_renders(driver):
 @pytest.mark.parametrize("path", ["/", "/app", "/app/portfolio", "/app/risk", "/app/insights", "/app/settings"])
 def test_protected_pages_redirect_to_login(driver, path):
     driver.get(f"{APP}{path}")
-    wait(driver, EC.url_contains("/auth"))
+    # the page stays blank until Firebase answers "signed out"; that can take over 20 s on a slow network
+    wait(driver, EC.url_contains("/auth"), 90)
     wait(driver, EC.visibility_of_element_located(EMAIL))
 
 
