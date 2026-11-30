@@ -10,9 +10,14 @@ import { requireAuth, audit, adminProjectId } from "./auth.js";
 import { getHistory, getQuote, normalizeSymbol, UNIVERSE, BENCH } from "./market.js";
 import { analyze, holdingsFrom } from "./analytics.js";
 import { ml, MlError } from "./ml.js";
+import swaggerUi from "swagger-ui-express";
+import { openapi } from "./openapi.js";
 
 const app = express();
 app.set("trust proxy", 1);
+// Swagger UI before helmet: its page needs inline styles that helmet's default CSP blocks.
+app.get("/openapi.json", (_q, res) => res.json(openapi));
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(openapi, { customSiteTitle: "SPRPA API docs" }));
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGIN?.split(",") || ["http://localhost:5173"] }));
 app.use(express.json({ limit: "100kb" }));
