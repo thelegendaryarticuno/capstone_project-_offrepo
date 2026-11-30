@@ -13,3 +13,5 @@ __pycache__/
 *.joblib
 *.pkl
 .claude/settings.local.json
+# test output from scripts/test.ps1
+reports/
