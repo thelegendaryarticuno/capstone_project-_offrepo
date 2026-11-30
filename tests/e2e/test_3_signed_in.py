@@ -31,7 +31,8 @@ def see(d, *texts, t=45):
 
 
 def open_tab(d, label):
-    wait(d, EC.element_to_be_clickable(button(label))).click()
+    # starts-with, not contains: the portfolio picker button reads "Demo Portfolio ..."
+    wait(d, EC.element_to_be_clickable((By.XPATH, f"//button[starts-with(normalize-space(.), '{label}')]"))).click()
 
 
 @pytest.fixture(scope="module")
