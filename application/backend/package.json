@@ -4,6 +4,20 @@
   "private": true,
   "type": "module",
   "main": "src/index.js",
+  "imports": {
+    "#db": {
+      "workerd": "./worker/db.js",
+      "default": "./src/db.js"
+    },
+    "#auth": {
+      "workerd": "./worker/auth.js",
+      "default": "./src/auth.js"
+    },
+    "#ml": {
+      "workerd": "./worker/ml.js",
+      "default": "./src/ml.js"
+    }
+  },
   "scripts": {
     "start": "node --env-file-if-exists=../.env src/index.js",
     "dev": "node --env-file-if-exists=../.env --watch src/index.js",
@@ -16,6 +30,7 @@
     "express-rate-limit": "^7.5.0",
     "firebase-admin": "^13.0.2",
     "helmet": "^8.0.0",
+    "jose": "^6.2.18",
     "swagger-ui-express": "^5.0.1"
   }
 }

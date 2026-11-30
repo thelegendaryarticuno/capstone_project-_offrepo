@@ -1,0 +1,13 @@
+// LOCAL TESTS ONLY, never deploy: stubs token verification.
+{
+  "name": "sprpa-api-localtest",
+  "main": "../index.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // iconv-lite ships empty stream modules to bundlers but still calls them when it detects Node
+  "define": { "process.versions.node": "undefined" },
+  "alias": { "swagger-ui-express": "../swagger.js", "jose": "./jose-stub.js" },
+  "durable_objects": { "bindings": [{ "name": "APP", "class_name": "Sprpa" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sprpa"] }],
+  "vars": { "VITE_FIREBASE_PROJECT_ID": "sprpa-87334", "MARKET_MODE": "synthetic", "ML_URL": "dummy" }
+}

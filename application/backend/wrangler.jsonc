@@ -1,0 +1,19 @@
+// Cloudflare Worker for the backend. Deploy: npx wrangler@4.169.0 deploy
+{
+  "name": "sprpa-api",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // iconv-lite ships empty stream modules to bundlers but still calls them when it detects Node
+  "define": { "process.versions.node": "undefined" },
+  "alias": { "swagger-ui-express": "./worker/swagger.js" },
+  "durable_objects": { "bindings": [{ "name": "APP", "class_name": "Sprpa" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sprpa"] }],
+  // all public values: the Firebase project id is in the web app too
+  "vars": {
+    "VITE_FIREBASE_PROJECT_ID": "sprpa-87334",
+    "CORS_ORIGIN": "https://sprpa.pages.dev",
+    "ML_URL": "dummy models inside the Worker"
+  },
+  "observability": { "enabled": true }
+}

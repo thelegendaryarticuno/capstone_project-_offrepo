@@ -5,11 +5,11 @@ import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { parse } from "csv-parse/sync";
-import { one, all, run, tx, DB_FILE } from "./db.js";
-import { requireAuth, audit, adminProjectId } from "./auth.js";
+import { one, all, run, tx, DB_FILE } from "#db";
+import { requireAuth, audit, adminProjectId, VERIFIER } from "#auth";
 import { getHistory, getQuote, normalizeSymbol, UNIVERSE, BENCH } from "./market.js";
 import { analyze, holdingsFrom } from "./analytics.js";
-import { ml, MlError } from "./ml.js";
+import { ml, MlError } from "#ml";
 import swaggerUi from "swagger-ui-express";
 import { openapi } from "./openapi.js";
 
@@ -59,11 +59,11 @@ r.get("/system", wrap(async (req, res) => {
       ml: { connected: !!health, url: process.env.ML_URL || "http://localhost:8000", latencyMs: health ? mlMs : null,
         reason: health ? `Responded in ${mlMs} ms` : "No response from ML service" },
       database: { connected: dbOk, engine: "SQLite", file: path.basename(DB_FILE), reason: dbOk ? "Query OK" : "Query failed" },
-      firebase: { connected: fbOk, reason: fbOk ? "Token verified by firebase-admin" : `Web project (${webProject}) and service account (${adminProjectId}) differ` },
+      firebase: { connected: fbOk, reason: fbOk ? `Token verified by ${VERIFIER.name}` : `Web project (${webProject}) and service account (${adminProjectId}) differ` },
     },
     models: (health?.models || []).map((m) => ({ ...m, runs: runs[runKey[m.id]]?.n || 0, lastRun: runs[runKey[m.id]]?.last || null })),
     auth: { provider: "Firebase Authentication", projectId: webProject, adminProjectId, methods: ["Email / password", "Google"],
-      signedInWith: req.user.provider, email: req.user.email, uid: req.uid, tokenVerification: "firebase-admin verifyIdToken (revocation checked)" },
+      signedInWith: req.user.provider, email: req.user.email, uid: req.uid, tokenVerification: VERIFIER.detail },
     data: {
       market: process.env.MARKET_MODE === "synthetic" ? "Synthetic demo prices" : "Yahoo Finance daily (delayed), synthetic fallback",
       portfolios: one("SELECT count(*) AS n FROM portfolios WHERE uid=?", req.uid).n,
