@@ -5,13 +5,15 @@ WORKDIR /app
 COPY application/backend/package*.json ./
 RUN npm ci --omit=dev
 
-# `docker build --target test` runs unit + API tests; the service account is a BuildKit secret, never a layer
+# Level 2 tests: scripts/test.ps1 runs this image next to the ML container; the service account is copied in at run time
 FROM node:24-alpine AS test
 WORKDIR /app
 COPY application/backend/package*.json ./
 RUN npm ci
 COPY application/backend/src ./src
-RUN --mount=type=secret,id=firebase_sa,target=/run/secrets/firebase.json FIREBASE_SA_FILE=/run/secrets/firebase.json npm test
+ENV FIREBASE_SA_FILE=/run/secrets/firebase.json
+RUN mkdir -p /run/secrets
+CMD ["node", "--test", "--test-reporter=spec", "--test-reporter-destination=stdout", "--test-reporter=junit", "--test-reporter-destination=/tmp/report.xml"]
 
 FROM node:24-alpine AS runtime
 ENV NODE_ENV=production PORT=4000 DB_FILE=/data/sprpa.db FIREBASE_SA_FILE=/run/secrets/firebase.json
