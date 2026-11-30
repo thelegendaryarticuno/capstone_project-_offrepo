@@ -5,6 +5,7 @@
 //   sprpa-env              Secret file   application/.env (Firebase web config, project id)
 //   sprpa-firebase         Secret file   Firebase service-account JSON
 //   sprpa-ml-internal-key  Secret text   shared key between backend and ML service
+//   sprpa-test-user        Username with password   test account for the signed-in tests (optional: skipped if missing)
 
 pipeline {
   agent any
@@ -38,6 +39,7 @@ pipeline {
         '''
         bat 'docker version --format "Docker {{.Server.Version}}" && docker buildx version'
         bat 'git log -1 --format="%%h %%an: %%s"'
+        bat 'if exist reports rmdir /s /q reports'
       }
     }
 
@@ -46,28 +48,27 @@ pipeline {
       steps { powershell '& .\\scripts\\fetch-models.ps1 -CacheDir $env:MODEL_CACHE' }
     }
 
-    stage('Test') {
-      parallel {
-        stage('ML tests') {
-          steps { bat 'docker build -f deployment/Dockerfile.ml --target test -t sprpa-ml:test .' }
-        }
-        stage('Backend tests') {
-          steps {
-            withCredentials([file(credentialsId: 'sprpa-firebase', variable: 'SA_FILE')]) {
-              bat 'docker build -f deployment/Dockerfile.backend --target test --secret id=firebase_sa,src="%SA_FILE%" -t sprpa-backend:test .'
-            }
-          }
-        }
-      }
+    // Three test levels, in order; any failure stops the pipeline before Deploy. See tests/README.md.
+    stage('Level 1: ML service tests') {
+      steps { script { testLevel(1) } }
     }
 
-    stage('Build images') {
+    stage('Level 2: Backend API tests') {
+      steps { script { testLevel(2) } }
+    }
+
+    stage('Level 3: Frontend tests (Selenium)') {
+      // builds the release images, starts a throwaway copy of the stack and drives it with a real browser
       steps {
-        withCredentials([file(credentialsId: 'sprpa-env', variable: 'ENV_FILE')]) {
-          bat 'docker build -f deployment/Dockerfile.ml       --target runtime -t sprpa-ml:%TAG% .'
-          bat 'docker build -f deployment/Dockerfile.backend  --target runtime -t sprpa-backend:%TAG% .'
-          bat 'docker build -f deployment/Dockerfile.frontend --secret id=env,src="%ENV_FILE%" -t sprpa-frontend:%TAG% .'
-          bat 'docker build -f deployment/Dockerfile.nginx    -t sprpa-nginx:%TAG% .'
+        script {
+          if (hasTestUser()) {
+            withCredentials([usernamePassword(credentialsId: 'sprpa-test-user', usernameVariable: 'SPRPA_TEST_EMAIL', passwordVariable: 'SPRPA_TEST_PASSWORD')]) {
+              testLevel(3)
+            }
+          } else {
+            testLevel(3)
+            unstable('Signed-in tests SKIPPED: add a "Username with password" credential with ID sprpa-test-user')
+          }
         }
       }
     }
@@ -95,17 +96,43 @@ pipeline {
   post {
     success { echo "SPRPA build ${env.TAG} is live at ${env.PUBLIC}" }
     failure { bat 'docker ps -a --filter "name=sprpa-" --format "table {{.Names}}\\t{{.Image}}\\t{{.Status}}"' }
+    unstable { echo "SPRPA build ${env.TAG} deployed, but some tests were skipped (see warnings above)" }
     always  {
+      junit testResults: 'reports/*.xml', allowEmptyResults: true
+      archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
       // keep the last 3 tagged builds of each image, drop test images and dangling layers
       powershell '''
         foreach ($s in "ml","backend","frontend","nginx") {
           docker images "sprpa-$s" --format "{{.Tag}}" | Where-Object { $_ -match '^\\d+$' } | Sort-Object { [int]$_ } -Descending | Select-Object -Skip 3 | ForEach-Object { docker rmi "sprpa-${s}:$_" 2>$null }
         }
-        docker rmi sprpa-ml:test sprpa-backend:test 2>$null
+        docker rmi sprpa-ml:test sprpa-backend:test sprpa-e2e:test 2>$null
         docker image prune -f | Out-Null
         exit 0
       '''
     }
+  }
+}
+
+// Runs scripts/test.ps1 for one level; its exit code fails the stage.
+def testLevel(int level) {
+  withCredentials([
+    file(credentialsId: 'sprpa-env', variable: 'ENV_FILE'),
+    file(credentialsId: 'sprpa-firebase', variable: 'SA_FILE'),
+  ]) {
+    withEnv(["LEVEL=${level}"]) {
+      powershell '& .\\scripts\\test.ps1 -Level $env:LEVEL -Tag $env:TAG -EnvFile $env:ENV_FILE -SaFile $env:SA_FILE; exit $LASTEXITCODE'
+    }
+  }
+}
+
+// The test account is optional, so look for it without failing the build.
+def hasTestUser() {
+  try {
+    withCredentials([usernamePassword(credentialsId: 'sprpa-test-user', usernameVariable: 'U', passwordVariable: 'P')]) { }
+    return true
+  } catch (err) {
+    echo "Credential sprpa-test-user not found: ${err.message}"
+    return false
   }
 }
 

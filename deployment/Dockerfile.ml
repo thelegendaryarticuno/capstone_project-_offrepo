@@ -9,10 +9,11 @@ COPY application/ml-service/main.py .
 # models/ is filled by scripts/fetch-models.ps1 before the build (see Jenkinsfile 'Fetch models')
 COPY application/ml-service/models ./models
 
-# `docker build --target test` runs the unit tests and fails the build on error
+# Level 1 tests: scripts/test.ps1 runs this image and copies the JUnit report out
 FROM base AS test
 COPY application/ml-service/test_main.py .
-RUN pip install --no-cache-dir pytest httpx && python -m pytest -q
+RUN pip install --no-cache-dir pytest httpx
+CMD ["python", "-m", "pytest", "-v", "--tb=short", "--junitxml=/tmp/report.xml", "-o", "junit_suite_name=Level 1 - ML service"]
 
 FROM base AS runtime
 RUN useradd -r -u 10001 app
