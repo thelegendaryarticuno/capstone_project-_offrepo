@@ -56,3 +56,26 @@ def test_sentiment_range_and_dedupe(c):
     j = c.post("/ml/sentiment", headers=H, json={"symbol": "X", "headlines": hl}).json()
     assert j["headline_count"] == 2 and -1 <= j["score"] <= 1
     assert j["headlines"][0]["label"] == "Negative"
+
+
+@pytest.mark.parametrize("path", ["/ml/volatility", "/ml/anomalies", "/ml/sentiment"])
+@pytest.mark.parametrize("headers", [{}, {"X-Internal-Key": "wrong"}])
+def test_every_model_endpoint_requires_the_key(c, path, headers):
+    r = c.post(path, headers=headers, json={"symbol": "X", "bars": [], "market": [], "headlines": []})
+    assert r.status_code == 401
+
+
+@pytest.mark.parametrize("path", ["/ml/volatility", "/ml/anomalies", "/ml/sentiment"])
+def test_malformed_body_is_rejected(c, path):
+    assert c.post(path, headers=H, json={"symbol": "X", "bars": "nope", "headlines": "nope"}).status_code == 422
+
+
+def test_responses_come_from_real_models(c):
+    b = bars()
+    market = [{"date": x["date"], "close": x["close"]} for x in b]
+    v = c.post("/ml/volatility", headers=H, json={"symbol": "X", "bars": b, "market": market}).json()
+    a = c.post("/ml/anomalies", headers=H, json={"symbol": "ITC.NS", "bars": b}).json()
+    s = c.post("/ml/sentiment", headers=H, json={"symbol": "X", "headlines": [{"headline": "Profit rises sharply", "date": "2026-01-01"}]}).json()
+    assert [v["dummy"], a["dummy"], s["dummy"]] == [False, False, False]
+    assert s["label"] == "Positive" and abs(sum(s["headlines"][0]["probabilities"].values()) - 1) < 0.01
+    assert all(x["severity"] in {"High", "Medium", "Low"} for x in a["anomalies"])

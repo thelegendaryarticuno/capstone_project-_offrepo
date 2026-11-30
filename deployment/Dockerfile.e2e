@@ -1,0 +1,9 @@
+# Level 3 test runner (pytest + Selenium client). The browser runs in a separate selenium/standalone-chromium container.
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 REPORT_DIR=/tmp/reports
+WORKDIR /tests
+COPY tests/e2e/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY tests/e2e/ .
+# --tb=short keeps function arguments (and so any typed secret) out of reports
+CMD ["python", "-m", "pytest", "-v", "-rs", "--tb=short", "-p", "no:cacheprovider", "--junitxml=/tmp/reports/report.xml", "-o", "junit_suite_name=Level 3 - Frontend (Selenium)"]
