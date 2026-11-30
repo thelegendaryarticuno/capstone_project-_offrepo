@@ -27,6 +27,8 @@ from pydantic import BaseModel, Field
 INTERNAL_KEY = os.getenv("ML_INTERNAL_KEY", "dev-internal-key")
 MODEL_DIR = os.getenv("MODEL_DIR", os.path.join(os.path.dirname(__file__), "models"))
 TD = 252
+# LOCAL VISUALISATION ONLY: no key needed and GET /demo/* is added. Never set this on a shared or deployed server.
+OPEN_API = os.getenv("ML_OPEN_API") == "1"
 
 MODELS = [
     {"id": "volatility", "name": "Gradient boosting volatility", "endpoint": "/ml/volatility", "artifact": "volatility_model.joblib",
@@ -97,7 +99,7 @@ app = FastAPI(title="SPRPA ML service", version="1.0.0", lifespan=lifespan)
 
 
 def internal_only(x_internal_key: str = Header(default="")):
-    if x_internal_key != INTERNAL_KEY:
+    if not OPEN_API and x_internal_key != INTERNAL_KEY:
         raise HTTPException(401, {"code": "UNAUTHENTICATED", "message": "internal key required"})
 
 
@@ -345,3 +347,21 @@ def sentiment(body: SentimentIn):
         "score": round(score, 4), "label": label(score), "headline_count": len(scored), "latest_headline_date": scored[0]["date"],
         "aggregation": "mean of P(positive) - P(negative), latest 10 unique headlines", "headlines": scored,
     }
+
+
+# ---------------- Open demo routes (ML_OPEN_API=1): run the real models on the files in samples/ ----------------
+def add_demo(name, schema, fn):
+    path = os.path.join(os.path.dirname(__file__), "samples", f"{name}.json")
+
+    def sample():
+        with open(path, encoding="utf-8") as f:
+            return schema.model_validate_json(f.read())
+
+    app.get(f"/demo/{name}", tags=["demo"])(lambda: fn(sample()))
+    app.get(f"/demo/{name}/input", tags=["demo"])(sample)
+
+
+if OPEN_API:
+    add_demo("volatility", VolIn, volatility)
+    add_demo("anomalies", AnomalyIn, anomalies)
+    add_demo("sentiment", SentimentIn, sentiment)

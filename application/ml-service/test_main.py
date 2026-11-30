@@ -56,3 +56,10 @@ def test_sentiment_range_and_dedupe(c):
     j = c.post("/ml/sentiment", headers=H, json={"symbol": "X", "headlines": hl}).json()
     assert j["headline_count"] == 2 and -1 <= j["score"] <= 1
     assert j["headlines"][0]["label"] == "Negative"
+
+
+def test_open_api_flag_drops_the_key_only_when_set(c, monkeypatch):
+    body = {"symbol": "X", "headlines": [{"headline": "Profit rises", "date": "2026-01-01"}]}
+    assert c.post("/ml/sentiment", json=body).status_code == 401
+    monkeypatch.setattr("main.OPEN_API", True)
+    assert c.post("/ml/sentiment", json=body).status_code == 200
